@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <title>CardVault 3D — Custom Trading Card Vault</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'float': 'float 3s ease-in-out infinite',
+                        'pulse-glow': 'pulseGlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'shimmer': 'shimmer 2.5s linear infinite',
+                        'pop-in': 'popIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-6px)' },
+                        },
+                        pulseGlow: {
+                            '0%, 100%': { opacity: 1 },
+                            '50%': { opacity: 0.6 },
+                        },
+                        shimmer: {
+                            '0%': { backgroundPosition: '-200% 0' },
+                            '100%': { backgroundPosition: '200% 0' },
+                        },
+                        popIn: {
+                            '0%': { opacity: 0, transform: 'scale(0.85) translateY(15px)' },
+                            '100%': { opacity: 1, transform: 'scale(1) translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base mobile app feel */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input, textarea, select {
+            user-select: text;
+        }
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            overscroll-behavior-y: contain;
+        }
+
+        /* Rarity Borders & Glows */
+        .rarity-common {
+            border-color: #64748b;
+            box-shadow: 0 4px 14px -2px rgba(100, 116, 139, 0.25);
+        }
+        .rarity-rare {
+            border-color: #38bdf8;
+            box-shadow: 0 4px 18px -2px rgba(56, 189, 248, 0.35);
+        }
+        .rarity-epic {
+            border-color: #c084fc;
+            box-shadow: 0 4px 20px -2px rgba(192, 132, 252, 0.45);
+        }
+        .rarity-legendary {
+            border-color: #fbbf24;
+            box-shadow: 0 0 25px rgba(251, 191, 36, 0.55), inset 0 0 12px rgba(251, 191, 36, 0.3);
+        }
+
+        /* 3D Viewer Stage */
+        .perspective-stage {
+            perspective: 1200px;
+            touch-action: none;
+        }
+        .card-3d-wrapper {
+            transform-style: preserve-3d;
+            transition: transform 0.08s ease-out;
+            will-change: transform;
+        }
+        .card-3d-wrapper.smooth-reset {
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Dynamic Holographic Foil Overlay (Preserves original image underneath) */
+        .holo-overlay {
+            background: linear-gradient(
+                115deg,
+                transparent 20%,
+                rgba(255, 255, 255, 0.12) 36%,
+                rgba(56, 189, 248, 0.22) 44%,
+                rgba(232, 121, 249, 0.22) 52%,
+                rgba(251, 191, 36, 0.25) 60%,
+                transparent 78%
+            );
+            background-size: 250% 250%;
+            mix-blend-mode: color-dodge;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        /* Hide scrollbars cleanly */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3.5">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-purple-600 p-0.5 shadow-lg shadow-amber-500/20">
+                    <div class="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
+                        <i data-lucide="sparkles" class="w-5 h-5 text-amber-400"></i>
+                    </div>
+                </div>
+                <div>
+                    <h1 class="text-lg font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+                        CardVault 3D
+                    </h1>
+                    <p class="text-[11px] text-slate-400 font-medium" id="vaultCountSubtitle">0 Cards Stored Locally</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- APK Guide Button -->
+                <button onclick="openApkGuideModal()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition active:scale-95 flex items-center gap-1.5 text-xs font-semibold" title="Android APK Guide">
+                    <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400"></i>
+                    <span class="hidden sm:inline">APK Guide</span>
+                </button>
+                <!-- Upload Card Button -->
+                <button onclick="openUploadModal()" class="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/25 transition active:scale-95 flex items-center gap-1.5">
+                    <i data-lucide="plus-circle" class="w-4 h-4 stroke-[2.5]"></i>
+                    <span>Add Card</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Rarity Filter Pills -->
+        <div class="max-w-5xl mx-auto mt-3 flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="filterBar">
+            <button data-filter="all" class="filter-btn active px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-950 transition whitespace-nowrap">
+                All Cards
+            </button>
+            <button data-filter="legendary" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-amber-400 border border-amber-500/30 hover:bg-amber-500/10 transition whitespace-nowrap">
+                ★ Legendary
+            </button>
+            <button data-filter="epic" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-purple-400 border border-purple-500/30 hover:bg-purple-500/10 transition whitespace-nowrap">
+                ◆ Epic
+            </button>
+            <button data-filter="rare" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-sky-400 border border-sky-500/30 hover:bg-sky-500/10 transition whitespace-nowrap">
+                ● Rare
+            </button>
+            <button data-filter="common" class="filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800 transition whitespace-nowrap">
+                Common
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Card Grid Area -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6">
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden flex-col items-center justify-center text-center py-16 px-4 rounded-3xl border-2 border-dashed border-slate-800 bg-slate-900/30">
+            <div class="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-4 shadow-inner">
+                <i data-lucide="layers" class="w-8 h-8 text-amber-400"></i>
+            </div>
+            <h2 class="text-lg font-bold text-white mb-1">Your Card Vault is Empty</h2>
+            <p class="text-sm text-slate-400 max-w-xs mb-6">
+                Upload custom artwork or photos from your phone, roll for Legendary drops, and inspect them in interactive 3D.
+            </p>
+            <button onclick="openUploadModal()" class="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 active:scale-95 transition flex items-center gap-2">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                Upload First Card
+            </button>
+        </div>
+
+        <!-- Cards Grid -->
+        <div id="cardsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5 sm:gap-5">
+            <!-- Dynamic cards injected here -->
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: UPLOAD / EDIT CARD MODAL                                     -->
+    <!-- ===================================================================== -->
+    <div id="uploadModal" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
+        <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl animate-pop-in max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="uploadModalTitle" class="text-lg font-extrabold text-white">Upload Custom Card</h3>
+                <button onclick="closeUploadModal()" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="cardForm" class="space-y-4">
+                <input type="hidden" id="editCardId" value="">
+
+                <!-- Image Picker Dropzone -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Card Artwork (Untouched Original)</label>
+                    <label for="cardImageInput" class="relative flex flex-col items-center justify-center w-full h-44 rounded-2xl border-2 border-dashed border-slate-700 hover:border-amber-400 bg-slate-950/70 cursor-pointer overflow-hidden transition group">
+                        <img id="imagePreview" src="" alt="Preview" class="hidden w-full h-full object-contain p-1.5">
+                        <div id="uploadPlaceholder" class="flex flex-col items-center justify-center p-4 text-center">
+                            <div class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-2 group-hover:scale-110 transition">
+                                <i data-lucide="image-plus" class="w-5 h-5 text-amber-400"></i>
+                            </div>
+                            <span class="text-xs font-semibold text-slate-200">Tap to choose photo or artwork</span>
+                            <span class="text-[11px] text-slate-500 mt-0.5">PNG, JPG, WEBP supported</span>
+                        </div>
+                        <input id="cardImageInput" type="file" accept="image/*" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Card Name -->
+                <div>
+                    <label for="cardNameInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Card Title</label>
+                    <input type="text" id="cardNameInput" required maxlength="40" placeholder="e.g., Cyber Dragon, Foil Charizard..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 focus:border-amber-400 focus:outline-none text-sm text-white placeholder-slate-500">
+                </div>
+
+                <!-- Rarity Selector -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Card Rarity</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="cursor-pointer">
+                            <input type="radio" name="rarity" value="random" class="peer sr-only" checked>
+                            <div class="px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-emerald-400 peer-checked:bg-emerald-500/10 flex items-center gap-2 transition">
+                                <i data-lucide="dices" class="w-4 h-4 text-emerald-400"></i>
+                                <span class="text-xs font-bold text-emerald-300">Random Drop!</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="rarity" value="legendary" class="peer sr-only">
+                            <div class="px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-amber-400 peer-checked:bg-amber-500/10 flex items-center gap-2 transition">
+                                <span class="text-amber-400 text-sm">★</span>
+                                <span class="text-xs font-bold text-amber-300">Legendary</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="rarity" value="epic" class="peer sr-only">
+                            <div class="px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-purple-400 peer-checked:bg-purple-500/10 flex items-center gap-2 transition">
+                                <span class="text-purple-400 text-sm">◆</span>
+                                <span class="text-xs font-bold text-purple-300">Epic</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer">
+                            <input type="radio" name="rarity" value="rare" class="peer sr-only">
+                            <div class="px-3 py-2.5 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-sky-400 peer-checked:bg-sky-500/10 flex items-center gap-2 transition">
+                                <span class="text-sky-400 text-sm">●</span>
+                                <span class="text-xs font-bold text-sky-300">Rare</span>
+                            </div>
+                        </label>
+                        <label class="cursor-pointer col-span-2">
+                            <input type="radio" name="rarity" value="common" class="peer sr-only">
+                            <div class="px-3 py-2 rounded-xl border border-slate-800 bg-slate-950 peer-checked:border-slate-400 peer-checked:bg-slate-800 flex items-center justify-center gap-2 transition">
+                                <span class="text-xs font-bold text-slate-300">Common</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Submit Button -->
+                <button type="submit" id="saveCardBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/25 active:scale-[0.98] transition mt-2">
+                    Save to Vault
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: FULL-SCREEN INTERACTIVE 3D CARD VIEWER                       -->
+    <!-- ===================================================================== -->
+    <div id="viewerModal" class="fixed inset-0 z-50 hidden flex-col bg-slate-950/95 backdrop-blur-2xl">
+        <!-- Top Viewer Bar -->
+        <div class="flex items-center justify-between px-4 py-3.5 border-b border-slate-800/80 z-10">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span id="viewerRarityBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40 shrink-0">
+                    Legendary
+                </span>
+                <h2 id="viewerCardTitle" class="text-base font-bold text-white truncate">Card Name</h2>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="triggerEditFromViewer()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition" title="Edit Card">
+                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="confirmDeleteFromViewer()" class="p-2.5 rounded-xl bg-slate-900 hover:bg-rose-950 text-slate-300 hover:text-rose-400 border border-slate-800 transition" title="Delete Card">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+                <button onclick="closeViewerModal()" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white transition ml-1" title="Close Viewer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 3D Interactive Touch / Mouse Stage -->
+        <div id="stage3D" class="flex-1 perspective-stage flex flex-col items-center justify-center p-6 relative overflow-hidden cursor-grab active:cursor-grabbing">
+            <!-- Ambient Radial Glow behind card -->
+            <div id="viewerAmbientGlow" class="absolute w-72 h-72 rounded-full bg-amber-500/20 blur-3xl pointer-events-none transition-colors duration-500"></div>
+
+            <!-- The 3D Rotatable Card Container -->
+            <div id="card3DObject" class="card-3d-wrapper relative max-w-[85vw] max-h-[62vh] rounded-2xl border-[3px] rarity-legendary bg-slate-900 shadow-2xl overflow-hidden flex items-center justify-center">
+                <!-- Untouched User Image -->
+                <img id="viewerCardImage" src="" alt="Card Artwork" class="block max-w-full max-h-[60vh] w-auto h-auto object-contain pointer-events-none select-none">
+                <!-- Subtle Holographic Foil Overlay -->
+                <div id="holoFoilLayer" class="holo-overlay absolute inset-0 opacity-75"></div>
+            </div>
+
+            <p class="mt-5 text-xs text-slate-400 font-medium flex items-center gap-1.5 pointer-events-none">
+                <i data-lucide="hand" class="w-3.5 h-3.5 text-amber-400"></i>
+                Drag anywhere to tilt in 3D
+            </p>
+        </div>
+
+        <!-- Bottom Viewer Controls Toolbar -->
+        <div class="px-4 py-4 bg-slate-900/90 border-t border-slate-800/80">
+            <div class="max-w-md mx-auto grid grid-cols-4 gap-2">
+                <!-- Rotate 90 deg -->
+                <button onclick="rotateZBy(90)" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-slate-800/90 hover:bg-slate-800 active:scale-95 text-slate-200 transition border border-slate-700/60">
+                    <i data-lucide="rotate-cw" class="w-4 h-4 text-sky-400"></i>
+                    <span class="text-[11px] font-semibold">Rotate 90°</span>
+                </button>
+
+                <!-- Spin 360 deg -->
+                <button onclick="spin360()" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-slate-800/90 hover:bg-slate-800 active:scale-95 text-slate-200 transition border border-slate-700/60">
+                    <i data-lucide="refresh-cw" class="w-4 h-4 text-purple-400"></i>
+                    <span class="text-[11px] font-semibold">Spin 360°</span>
+                </button>
+
+                <!-- Toggle Foil Glare -->
+                <button onclick="toggleHoloFoil()" id="holoToggleBtn" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-amber-300 transition border border-amber-500/40">
+                    <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                    <span class="text-[11px] font-semibold">Foil: ON</span>
+                </button>
+
+                <!-- Reset Orientation -->
+                <button onclick="resetOrientation()" class="flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-slate-800/90 hover:bg-slate-800 active:scale-95 text-slate-200 transition border border-slate-700/60">
+                    <i data-lucide="compass" class="w-4 h-4 text-emerald-400"></i>
+                    <span class="text-[11px] font-semibold">Reset</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: CELEBRATORY LEGENDARY DROP MODAL + CONFETTI CANVAS           -->
+    <!-- ===================================================================== -->
+    <div id="legendaryCelebrationModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/85 backdrop-blur-md p-4">
+        <canvas id="confettiCanvas" class="fixed inset-0 w-full h-full pointer-events-none"></canvas>
+        <div class="relative w-full max-w-sm bg-gradient-to-b from-slate-900 via-slate-900 to-amber-950/60 border-2 border-amber-400 rounded-3xl p-6 text-center shadow-[0_0_50px_rgba(251,191,36,0.45)] animate-pop-in">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-xs font-black uppercase tracking-widest mb-3 animate-pulse">
+                <i data-lucide="crown" class="w-3.5 h-3.5"></i> Ultra Rare Pull
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 mb-2">
+                WOW! You found a Legendary card!
+            </h2>
+            <p id="legendaryCardSubtext" class="text-xs text-amber-100/80 mb-4 font-medium">
+                A golden aura surrounds your new card.
+            </p>
+
+            <div class="relative mx-auto w-44 h-56 rounded-2xl border-2 border-amber-400 shadow-xl shadow-amber-500/30 overflow-hidden bg-slate-950 mb-5 animate-float">
+                <img id="legendaryPreviewImg" src="" alt="Legendary Card" class="w-full h-full object-contain">
+                <div class="holo-overlay absolute inset-0 opacity-90"></div>
+            </div>
+
+            <div class="flex gap-2.5">
+                <button onclick="closeLegendaryModal(false)" class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">
+                    Awesome!
+                </button>
+                <button onclick="closeLegendaryModal(true)" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/30 transition">
+                    Inspect in 3D
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: EXPORT / ANDROID APK SETUP GUIDE MODAL                       -->
+    <!-- ===================================================================== -->
+    <div id="apkGuideModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
+        <div class="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl animate-pop-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                        <i data-lucide="smartphone" class="w-4 h-4 text-emerald-400"></i>
+                    </div>
+                    <h3 class="text-base sm:text-lg font-extrabold text-white">Package as Android APK</h3>
+                </div>
+                <button onclick="closeApkGuideModal()" class="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+                This app runs as a self-contained single HTML file with offline <strong class="text-white">IndexedDB</strong> storage—making it ready to convert into an installable Android <code class="text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded">.apk</code>.
+            </p>
+
+            <div class="space-y-3 text-xs">
+                <!-- Method 1 -->
+                <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+                    <div class="font-bold text-emerald-400 text-sm mb-1">Option 1: Capacitor (Official Android Studio Build)</div>
+                    <ol class="list-decimal list-inside space-y-1.5 text-slate-300">
+                        <li>Save this file as <code class="text-amber-300">www/index.html</code> inside a new folder.</li>
+                        <li>Run <code class="text-sky-300">npm init -y && npm i @capacitor/core @capacitor/cli @capacitor/android</code></li>
+                        <li>Initialize & add Android: <code class="text-sky-300">npx cap init CardVault com.cardvault.app && npx cap add android</code></li>
+                        <li>Sync & open Android Studio: <code class="text-sky-300">npx cap sync && npx cap open android</code>, then click <strong>Build &gt; Build APK(s)</strong>.</li>
+                    </ol>
+                </div>
+
+                <!-- Method 2 -->
+                <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+                    <div class="font-bold text-sky-400 text-sm mb-1">Option 2: No-Code Web-to-APK Wrapper</div>
+                    <p class="text-slate-300 leading-relaxed">
+                        Save this file as <code class="text-amber-300">index.html</code>, zip it, and upload it to a wrapper tool like <strong>WebIntoApp</strong> or <strong>AppsGeyser</strong> (HTML/Local Web App mode) to generate a signed APK in under 2 minutes.
+                    </p>
+                </div>
+            </div>
+
+            <div class="mt-5 flex items-center justify-between gap-3">
+                <button onclick="downloadSelfHtml()" class="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 transition active:scale-95">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    Download index.html
+                </button>
+                <button onclick="closeApkGuideModal()" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 5: CUSTOM DELETE CONFIRMATION MODAL (No browser confirm())      -->
+    <!-- ===================================================================== -->
+    <div id="deleteConfirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-xs bg-slate-900 border border-slate-800 rounded-3xl p-5 text-center shadow-2xl animate-pop-in">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="trash-2" class="w-6 h-6 text-rose-400"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-white mb-1">Delete this card?</h3>
+            <p class="text-xs text-slate-400 mb-5">This will permanently remove the card from your local vault.</p>
+            <div class="flex gap-2.5">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition">
+                    Cancel
+                </button>
+                <button onclick="executeDeleteCard()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition">
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] hidden items-center gap-2 px-4 py-2.5 rounded-full bg-slate-800 border border-slate-700 text-white text-xs font-semibold shadow-xl">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastText">Saved!</span>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- APPLICATION LOGIC (IndexedDB + 3D Touch Tilt + Confetti)              -->
+    <!-- ===================================================================== -->
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // ---------------------------------------------------------------------
+        // 1. INDEXEDDB STORAGE ENGINE (Handles high-res images cleanly offline)
+        // ---------------------------------------------------------------------
+        const DB_NAME = 'CardVault3D_DB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'cards';
+        let db = null;
+        let allCards = [];
+        let activeFilter = 'all';
+        let currentViewingCard = null;
+        let pendingLegendaryCard = null;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains(STORE_NAME)) {
+                        database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    db = e.target.result;
+                    resolve(db);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        function getAllCardsFromDB() {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.getAll();
+                req.onsuccess = () => {
+                    // Sort newest first
+                    const sorted = req.result.sort((a, b) => b.createdAt - a.createdAt);
+                    resolve(sorted);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function saveCardToDB(cardObj) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.put(cardObj);
+                req.onsuccess = () => resolve(cardObj);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        function deleteCardFromDB(id) {
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                const store = tx.objectStore(STORE_NAME);
+                const req = store.delete(id);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. RARITY CONFIGURATION & RENDERING
+        // ---------------------------------------------------------------------
+        const RARITY_META = {
+            legendary: {
+                label: '★ Legendary',
+                badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/50',
+                cardBorder: 'rarity-legendary',
+                glowColor: 'bg-amber-500/25'
+            },
+            epic: {
+                label: '◆ Epic',
+                badgeClass: 'bg-purple-500/20 text-purple-300 border-purple-400/50',
+                cardBorder: 'rarity-epic',
+                glowColor: 'bg-purple-500/25'
+            },
+            rare: {
+                label: '● Rare',
+                badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/50',
+                cardBorder: 'rarity-rare',
+                glowColor: 'bg-sky-500/25'
+            },
+            common: {
+                label: 'Common',
+                badgeClass: 'bg-slate-700/50 text-slate-300 border-slate-600/50',
+                cardBorder: 'rarity-common',
+                glowColor: 'bg-slate-500/20'
+            }
+        };
+
+        function rollRandomRarity() {
+            const roll = Math.random() * 100;
+            if (roll < 15) return 'legendary'; // 15% Legendary
+            if (roll < 40) return 'epic';      // 25% Epic
+            if (roll < 75) return 'rare';      // 35% Rare
+            return 'common';                   // 25% Common
+        }
+
+        async function refreshVaultUI() {
+            allCards = await getAllCardsFromDB();
+            const countEl = document.getElementById('vaultCountSubtitle');
+            countEl.textContent = `${allCards.length} ${allCards.length === 1 ? 'Card' : 'Cards'} Stored Locally`;
+
+            const filtered = activeFilter === 'all'
+                ? allCards
+                : allCards.filter(c => c.rarity === activeFilter);
+
+            const grid = document.getElementById('cardsGrid');
+            const emptyState = document.getElementById('emptyState');
+
+            grid.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+            } else {
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+
+                filtered.forEach(card => {
+                    const meta = RARITY_META[card.rarity] || RARITY_META.common;
+                    const cardEl = document.createElement('div');
+                    cardEl.className = `group relative rounded-2xl bg-slate-900 border-2 ${meta.cardBorder} overflow-hidden cursor-pointer transition-transform duration-200 active:scale-95 hover:-translate-y-1 flex flex-col`;
+                    cardEl.onclick = () => openViewerModal(card.id);
+
+                    cardEl.innerHTML = `
+                        <div class="relative aspect-[3/4] w-full bg-slate-950 overflow-hidden flex items-center justify-center">
+                            <img src="${card.imageData}" alt="${escapeHtml(card.name)}" class="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105" loading="lazy">
+                            ${card.rarity === 'legendary' || card.rarity === 'epic' ? '<div class="holo-overlay absolute inset-0 opacity-40 group-hover:opacity-75"></div>' : ''}
+                            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border backdrop-blur-md ${meta.badgeClass}">
+                                ${meta.label}
+                            </span>
+                        </div>
+                        <div class="p-2.5 bg-slate-900/95 border-t border-slate-800/80 flex items-center justify-between gap-1">
+                            <h3 class="text-xs font-bold text-slate-100 truncate">${escapeHtml(card.name)}</h3>
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 shrink-0 transition"></i>
+                        </div>
+                    `;
+                    grid.appendChild(cardEl);
+                });
+                lucide.createIcons();
+            }
+        }
+
+        // Filter buttons setup
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => {
+                    b.classList.remove('bg-white', 'text-slate-950', 'font-bold');
+                    b.classList.add('bg-slate-900');
+                });
+                btn.classList.remove('bg-slate-900');
+                btn.classList.add('bg-white', 'text-slate-950', 'font-bold');
+                activeFilter = btn.dataset.filter;
+                refreshVaultUI();
+            });
+        });
+
+        // ---------------------------------------------------------------------
+        // 3. UPLOAD & EDIT MODAL LOGIC
+        // ---------------------------------------------------------------------
+        let selectedImageBase64 = '';
+
+        function openUploadModal(editCard = null) {
+            const modal = document.getElementById('uploadModal');
+            const titleEl = document.getElementById('uploadModalTitle');
+            const editIdEl = document.getElementById('editCardId');
+            const nameInput = document.getElementById('cardNameInput');
+            const previewImg = document.getElementById('imagePreview');
+            const placeholder = document.getElementById('uploadPlaceholder');
+
+            if (editCard) {
+                titleEl.textContent = 'Edit Card Details';
+                editIdEl.value = editCard.id;
+                nameInput.value = editCard.name;
+                selectedImageBase64 = editCard.imageData;
+                previewImg.src = editCard.imageData;
+                previewImg.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                const radio = document.querySelector(`input[name="rarity"][value="${editCard.rarity}"]`);
+                if (radio) radio.checked = true;
+            } else {
+                titleEl.textContent = 'Upload Custom Card';
+                editIdEl.value = '';
+                document.getElementById('cardForm').reset();
+                selectedImageBase64 = '';
+                previewImg.src = '';
+                previewImg.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeUploadModal() {
+            const modal = document.getElementById('uploadModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Read chosen image file cleanly without modifying/cropping it
+        document.getElementById('cardImageInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                selectedImageBase64 = event.target.result;
+                const previewImg = document.getElementById('imagePreview');
+                previewImg.src = selectedImageBase64;
+                previewImg.classList.remove('hidden');
+                document.getElementById('uploadPlaceholder').classList.add('hidden');
+            };
+            reader.readAsDataURL(file);
+        });
+
+        document.getElementById('cardForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!selectedImageBase64) {
+                showToast('Please select a card image first!');
+                return;
+            }
+
+            const editId = document.getElementById('editCardId').value;
+            const name = document.getElementById('cardNameInput').value.trim() || 'Untitled Card';
+            let chosenRarity = document.querySelector('input[name="rarity"]:checked').value;
+
+            if (chosenRarity === 'random') {
+                chosenRarity = rollRandomRarity();
+            }
+
+            const existingCard = editId ? allCards.find(c => c.id === editId) : null;
+            const cardObj = {
+                id: editId || 'card_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+                name,
+                rarity: chosenRarity,
+                imageData: selectedImageBase64,
+                createdAt: existingCard ? existingCard.createdAt : Date.now()
+            };
+
+            await saveCardToDB(cardObj);
+            closeUploadModal();
+            await refreshVaultUI();
+
+            // If viewer was open for this edited card, update viewer
+            if (currentViewingCard && currentViewingCard.id === cardObj.id) {
+                openViewerModal(cardObj.id);
+            }
+
+            // Trigger Legendary Celebration if newly uploaded or newly rolled Legendary!
+            if (chosenRarity === 'legendary' && (!existingCard || existingCard.rarity !== 'legendary')) {
+                triggerLegendaryCelebration(cardObj);
+            } else {
+                showToast(`Saved "${name}" (${RARITY_META[chosenRarity].label})`);
+            }
+        });
+
+        // ---------------------------------------------------------------------
+        // 4. CELEBRATORY LEGENDARY MODAL + CONFETTI PARTICLE SYSTEM
+        // ---------------------------------------------------------------------
+        let confettiAnimId = null;
+
+        function triggerLegendaryCelebration(card) {
+            pendingLegendaryCard = card;
+            document.getElementById('legendaryCardSubtext').textContent = `"${card.name}" has been added to your vault!`;
+            document.getElementById('legendaryPreviewImg').src = card.imageData;
+
+            const modal = document.getElementById('legendaryCelebrationModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            startConfetti();
+        }
+
+        function closeLegendaryModal(inspectIn3D) {
+            const modal = document.getElementById('legendaryCelebrationModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            stopConfetti();
+
+            if (inspectIn3D && pendingLegendaryCard) {
+                openViewerModal(pendingLegendaryCard.id);
+            }
+        }
+
+        function startConfetti() {
+            const canvas = document.getElementById('confettiCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#fbbf24', '#f59e0b', '#fef08a', '#38bdf8', '#e879f9', '#ffffff'];
+            const particles = Array.from({ length: 95 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                size: Math.random() * 7 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                speedY: Math.random() * 3.5 + 2,
+                speedX: (Math.random() - 0.5) * 2.5,
+                rotation: Math.random() * 360,
+                rotSpeed: (Math.random() - 0.5) * 8
+            }));
+
+            function loop() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.rotation += p.rotSpeed;
+                    if (p.y > canvas.height) {
+                        p.y = -15;
+                        p.x = Math.random() * canvas.width;
+                    }
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rotation * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                });
+                confettiAnimId = requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) {
+                cancelAnimationFrame(confettiAnimId);
+                confettiAnimId = null;
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. FULL-SCREEN 3D VIEWER & ROTATION ENGINE
+        // ---------------------------------------------------------------------
+        let rotX = 0;
+        let rotY = 0;
+        let rotZ = 0;
+        let isDragging = false;
+        let startPointerX = 0;
+        let startPointerY = 0;
+        let baseRotX = 0;
+        let baseRotY = 0;
+        let holoEnabled = true;
+
+        const stage3D = document.getElementById('stage3D');
+        const card3DObject = document.getElementById('card3DObject');
+        const holoFoilLayer = document.getElementById('holoFoilLayer');
+
+        function openViewerModal(cardId) {
+            const card = allCards.find(c => c.id === cardId);
+            if (!card) return;
+            currentViewingCard = card;
+
+            const meta = RARITY_META[card.rarity] || RARITY_META.common;
+            document.getElementById('viewerCardTitle').textContent = card.name;
+            const badge = document.getElementById('viewerRarityBadge');
+            badge.textContent = meta.label;
+            badge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider border shrink-0 ${meta.badgeClass}`;
+
+            document.getElementById('viewerCardImage').src = card.imageData;
+
+            // Update card frame & ambient glow
+            card3DObject.className = `card-3d-wrapper relative max-w-[85vw] max-h-[62vh] rounded-2xl border-[3px] ${meta.cardBorder} bg-slate-900 shadow-2xl overflow-hidden flex items-center justify-center`;
+            document.getElementById('viewerAmbientGlow').className = `absolute w-72 h-72 rounded-full ${meta.glowColor} blur-3xl pointer-events-none transition-colors duration-500`;
+
+            // Reset orientation cleanly
+            rotX = 0;
+            rotY = 0;
+            rotZ = 0;
+            apply3DTransform(false);
+
+            const modal = document.getElementById('viewerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeViewerModal() {
+            const modal = document.getElementById('viewerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            currentViewingCard = null;
+        }
+
+        function apply3DTransform(smooth = false) {
+            if (smooth) {
+                card3DObject.classList.add('smooth-reset');
+            } else {
+                card3DObject.classList.remove('smooth-reset');
+            }
+            card3DObject.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`;
+
+            // Shift holographic sheen position based on tilt angle
+            const bgX = 50 + rotY * 1.4;
+            const bgY = 50 - rotX * 1.4;
+            holoFoilLayer.style.backgroundPosition = `${bgX}% ${bgY}%`;
+        }
+
+        // Pointer / Touch Drag Handlers for 3D Tilt
+        function onPointerDown(clientX, clientY) {
+            isDragging = true;
+            startPointerX = clientX;
+            startPointerY = clientY;
+            baseRotX = rotX;
+            baseRotY = rotY;
+            card3DObject.classList.remove('smooth-reset');
+        }
+
+        function onPointerMove(clientX, clientY) {
+            if (!isDragging) return;
+            const deltaX = clientX - startPointerX;
+            const deltaY = clientY - startPointerY;
+
+            // Allow full 360-degree Y spin or comfortable 3D inspection
+            rotY = baseRotY + deltaX * 0.45;
+            rotX = Math.max(-65, Math.min(65, baseRotX - deltaY * 0.45));
+            apply3DTransform(false);
+        }
+
+        function onPointerUp() {
+            isDragging = false;
+        }
+
+        // Mouse Events
+        stage3D.addEventListener('mousedown', (e) => onPointerDown(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onPointerUp);
+
+        // Touch Events
+        stage3D.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        stage3D.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1 && isDragging) {
+                e.preventDefault();
+                onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: false });
+
+        stage3D.addEventListener('touchend', onPointerUp);
+
+        // Toolbar Rotation Controls
+        function rotateZBy(deg) {
+            rotZ = (rotZ + deg) % 360;
+            apply3DTransform(true);
+        }
+
+        function spin360() {
+            rotY += 360;
+            apply3DTransform(true);
+        }
+
+        function resetOrientation() {
+            rotX = 0;
+            rotY = 0;
+            rotZ = 0;
+            apply3DTransform(true);
+        }
+
+        function toggleHoloFoil() {
+            holoEnabled = !holoEnabled;
+            const btn = document.getElementById('holoToggleBtn');
+            if (holoEnabled) {
+                holoFoilLayer.style.opacity = '0.75';
+                btn.className = 'flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 text-amber-300 transition border border-amber-500/40';
+                btn.querySelector('span').textContent = 'Foil: ON';
+            } else {
+                holoFoilLayer.style.opacity = '0';
+                btn.className = 'flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-2xl bg-slate-800/90 hover:bg-slate-800 active:scale-95 text-slate-400 transition border border-slate-700/60';
+                btn.querySelector('span').textContent = 'Foil: OFF';
+            }
+        }
+
+        function triggerEditFromViewer() {
+            if (!currentViewingCard) return;
+            openUploadModal(currentViewingCard);
+        }
+
+        function confirmDeleteFromViewer() {
+            if (!currentViewingCard) return;
+            const modal = document.getElementById('deleteConfirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            const modal = document.getElementById('deleteConfirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function executeDeleteCard() {
+            if (!currentViewingCard) return;
+            const idToDelete = currentViewingCard.id;
+            await deleteCardFromDB(idToDelete);
+            closeDeleteModal();
+            closeViewerModal();
+            await refreshVaultUI();
+            showToast('Card deleted from vault');
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. APK GUIDE & EXPORT HELPERS
+        // ---------------------------------------------------------------------
+        function openApkGuideModal() {
+            const modal = document.getElementById('apkGuideModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeApkGuideModal() {
+            const modal = document.getElementById('apkGuideModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function downloadSelfHtml() {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Downloaded index.html for APK packaging!');
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. UTILITIES & BOOTSTRAP
+        // ---------------------------------------------------------------------
+        function showToast(msg) {
+            const toast = document.getElementById('toastBanner');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2800);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                await initDB();
+                await refreshVaultUI();
+            } catch (err) {
+                console.error('Database initialization error:', err);
+                showToast('Storage initialization issue');
+            }
+        });
+    </script>
+</body>
+</html>
